@@ -6,18 +6,22 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.compose.NavHost
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
+import com.retail.shelf.data.ar.ArManager
+import com.retail.shelf.domain.manager.SettingsManager
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 @OptIn(ExperimentalPermissionsApi::class)
 class MainActivity : ComponentActivity() {
+
+    @Inject lateinit var arManager: ArManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -42,5 +46,24 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (SettingsManager.isArEnabled) {
+            arManager.onResume(this)
+        }
+    }
+
+    override fun onPause() {
+        if (SettingsManager.isArEnabled) {
+            arManager.onPause()
+        }
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        arManager.onDestroy()
+        super.onDestroy()
     }
 }

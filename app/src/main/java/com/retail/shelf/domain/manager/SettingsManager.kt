@@ -3,6 +3,7 @@ package com.retail.shelf.domain.manager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.retail.shelf.domain.model.VisionMode
 
 object SettingsManager {
     // Feature Flags & Settings
@@ -16,4 +17,7 @@ object SettingsManager {
 
     enum class AiProvider { DEEPSEEK, GROK }
     var aiProvider by mutableStateOf(AiProvider.GROK)
+
+    /** On-device vision: YOLO26n (light) or YOLO26s-seg (full). */
+    var visionMode by mutableStateOf(VisionMode.LIGHT)
 }

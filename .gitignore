@@ -13,3 +13,10 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+/models-source/*.pt
+/models-source/*_saved_model/
+/app/src/main/assets/models/*.pt
+/app/src/main/assets/models/*.onnx
+/app/src/main/assets/models/*.npy
+/app/src/main/assets/models/*_saved_model/

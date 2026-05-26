@@ -1,13 +1,21 @@
 package com.retail.shelf.presentation.camera
 
+import android.app.Activity
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.retail.shelf.data.ai.GeminiManager
+import com.retail.shelf.data.ar.ArAvailability
+import com.retail.shelf.data.ar.ArManager
+import com.retail.shelf.data.ar.ArSceneRenderer
 import com.retail.shelf.data.vision.VisionAnalyzer
+import com.retail.shelf.data.vision.Yolo26DetectorFactory
 import com.retail.shelf.domain.model.VisionFrameResult
+import com.retail.shelf.domain.model.VisionMode
+import com.retail.shelf.domain.manager.SettingsManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -20,17 +28,57 @@ class CameraViewModel @Inject constructor(
     private val cameraManager: CameraManager,
     private val visionAnalyzer: VisionAnalyzer,
     private val geminiManager: GeminiManager,
-    private val ttsManager: TtsManager
+    private val ttsManager: TtsManager,
+    private val arManager: ArManager,
+    private val detectorFactory: Yolo26DetectorFactory,
 ) : ViewModel() {
 
     val visionResult: StateFlow<VisionFrameResult?> = visionAnalyzer.visionResult
+    val visionMode get() = SettingsManager.visionMode
+
+    fun setVisionMode(mode: VisionMode) {
+        SettingsManager.visionMode = mode
+        visionAnalyzer.setMode(mode)
+    }
     
     // AI Scan State
-    private val _scanResult = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    private val _scanResult = MutableStateFlow<String?>(null)
     val scanResult = _scanResult.asStateFlow()
     
-    private val _isScanning = kotlinx.coroutines.flow.MutableStateFlow(false)
+    private val _isScanning = MutableStateFlow(false)
     val isScanning = _isScanning.asStateFlow()
+
+    // AR State
+    private val _arAvailability = MutableStateFlow(ArAvailability.NOT_SUPPORTED)
+    val arAvailability = _arAvailability.asStateFlow()
+    
+    val arStatus = arManager.arStatus
+
+    var arRenderer: ArSceneRenderer? = null
+        private set
+
+    /**
+     * Переключает AR-режим.
+     */
+    fun toggleAr(activity: Activity) {
+        if (SettingsManager.isArEnabled) {
+            // Выключаем AR, возвращаемся к CameraX
+            arManager.onPause()
+            SettingsManager.isArEnabled = false
+            arRenderer = null
+        } else {
+            // Включаем AR
+            val availability = arManager.checkAvailability(activity)
+            _arAvailability.value = availability
+            if (availability == ArAvailability.SUPPORTED) {
+                if (arManager.createSession(activity)) {
+                    arRenderer = ArSceneRenderer(activity, arManager, detectorFactory)
+                    arManager.onResume(activity)
+                    SettingsManager.isArEnabled = true
+                }
+            }
+        }
+    }
 
     fun startCamera(
         lifecycleOwner: LifecycleOwner,
