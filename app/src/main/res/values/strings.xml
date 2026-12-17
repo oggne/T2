@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">T2</string>
+    <string name="app_name">Мне нужна твоя одежда</string>
+    <string name="action_settings">Настройки</string>
 </resources>

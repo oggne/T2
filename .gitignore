@@ -18,5 +18,16 @@ local.properties
 /models-source/*_saved_model/
 /app/src/main/assets/models/*.pt
 /app/src/main/assets/models/*.onnx
+!/app/src/main/assets/models/eslav_ppocrv5_rec.onnx
 /app/src/main/assets/models/*.npy
 /app/src/main/assets/models/*_saved_model/
+
+# Release signing secrets (NEVER commit!)
+keystore.properties
+*.jks
+*.keystore
+
+# Local ML training/export intermediates (too large for GitHub)
+/yolo11*
+/models-source/*.onnx
+/calibration_image_sample_data_*.npy

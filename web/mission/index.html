@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>T2 // Мне нужна твоя одежда — Конструктор миссии</title>
+  <style>
+    :root {
+      --bg: #070506;
+      --card: #14080a;
+      --elev: #1f0d10;
+      --red: #ff2929;
+      --red-dim: #7c1818;
+      --text: #f7ecec;
+      --muted: #b08b8b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 18px;
+      background: radial-gradient(circle at top, #28070a 0%, var(--bg) 55%);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .panel {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border: 1px solid var(--red);
+      box-shadow: 0 0 28px rgba(255, 41, 41, 0.22);
+      padding: 18px;
+      clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+    }
+    .eyebrow { color: var(--red); font-size: 11px; letter-spacing: 1.8px; font-weight: 700; }
+    h1 { margin: 6px 0 10px; font-size: 20px; letter-spacing: 0.8px; }
+    p.sub { margin: 0 0 14px; font-size: 12px; color: var(--muted); line-height: 1.45; }
+    label { display: block; font-size: 11px; color: var(--muted); margin: 10px 0 4px; letter-spacing: 0.9px; }
+    input, textarea {
+      width: 100%;
+      background: var(--elev);
+      color: var(--text);
+      border: 1px solid var(--red-dim);
+      padding: 10px;
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+    input:focus, textarea:focus { border-color: var(--red); }
+    textarea { min-height: 120px; resize: vertical; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    button, .btn {
+      flex: 1;
+      min-width: 140px;
+      cursor: pointer;
+      border: 1px solid var(--red);
+      background: var(--elev);
+      color: var(--text);
+      padding: 11px 12px;
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.8px;
+      text-align: center;
+      text-decoration: none;
+    }
+    button.primary, .btn.primary { background: var(--red); color: #000; }
+    .list { margin: 12px 0; padding: 0; list-style: none; border-top: 1px solid var(--red-dim); }
+    .list li {
+      padding: 8px 4px;
+      border-bottom: 1px solid rgba(124, 24, 24, 0.45);
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(255, 41, 41, 0.14);
+      border: 1px solid var(--red-dim);
+      color: var(--red);
+      padding: 3px 8px;
+      font-size: 11px;
+      margin-bottom: 10px;
+    }
+    .status { margin-top: 10px; font-size: 12px; color: #ff8a8a; word-break: break-all; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="panel">
+    <div class="eyebrow">CYBERNET // K-800 DISPATCH</div>
+
+    <!-- RECEIVER VIEW (?m=...) -->
+    <section id="receiverView" class="hidden">
+      <h1 id="rxTitle">ВХОДЯЩАЯ ДИРЕКТИВА</h1>
+      <div class="badge" id="rxMeta"></div>
+      <p class="sub" id="rxNote"></p>
+      <ul class="list" id="rxItems"></ul>
+      <div class="row">
+        <a id="openAppBtn" class="btn primary" href="#">ОТКРЫТЬ В ПРИЛОЖЕНИИ</a>
+        <button id="downloadWithMissionBtn" type="button">СКАЧАТЬ С МИССИЕЙ</button>
+      </div>
+      <div class="row">
+        <button id="copyListBtn" type="button">СКОПИРОВАТЬ СПИСОК И КОД</button>
+        <button id="switchToBuilderBtn" type="button">СОЗДАТЬ СВОЙ СПИСОК</button>
+      </div>
+      <div class="status" id="rxStatus"></div>
+    </section>
+
+    <!-- BUILDER VIEW (wife builds a mission link) -->
+    <section id="builderView">
+      <h1>МИССИЯ ДЛЯ МУЖА</h1>
+      <p class="sub">
+        Соберите список продуктов, укажите бюджет и отправьте ссылку в Telegram или WhatsApp.
+        Если приложение уже установлено — оно сразу откроет миссию, а при новой установке подхватит её автоматически.
+      </p>
+
+      <label for="senderInput">ОТПРАВИТЕЛЬ</label>
+      <input id="senderInput" value="Жена" />
+
+      <label for="titleInput">НАЗВАНИЕ МИССИИ</label>
+      <input id="titleInput" value="Операция: Продукты" />
+
+      <label for="budgetInput">ЛИМИТ БЮДЖЕТА (₽, 0 = без лимита)</label>
+      <input id="budgetInput" type="number" value="2500" />
+
+      <label for="noteInput">КОММЕНТАРИЙ</label>
+      <input id="noteInput" placeholder="Не забудь сметану к борщу!" />
+
+      <label for="itemsInput">СПИСОК ТОВАРОВ (каждый с новой строки: «Название x2 150р»)</label>
+      <textarea id="itemsInput">Молоко 3.2% x2 110р
+Хлеб Бородинский 65р
+Сметана 20% 95р
+Яблоки 150р</textarea>
+
+      <div class="row">
+        <button id="generateBtn" class="primary" type="button">СОЗДАТЬ ССЫЛКУ</button>
+        <button id="copyBuilderMsgBtn" type="button">СКОПИРОВАТЬ</button>
+      </div>
+      <div class="row hidden" id="shareRow">
+        <a id="tgShareLink" class="btn" target="_blank" rel="noopener">TELEGRAM</a>
+        <a id="waShareLink" class="btn" target="_blank" rel="noopener">WHATSAPP</a>
+      </div>
+      <div class="status" id="builderStatus"></div>
+    </section>
+  </div>
+
+  <script>
+    // Настройте перед публикацией на GitHub Pages / RuStore / Google Play:
+    const PLAY_STORE_ID = "ru.oggne.t2visor";
+    const RUSTORE_OR_APK_URL = "https://github.com/oggne/T2/releases/latest";
+
+    function toBase64Url(bytes) {
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+
+    function fromBase64Url(str) {
+      const b64 = str.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((str.length + 3) % 4);
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+
+    function esc(s) {
+      return String(s || "").replace(/\\/g, "\\\\").replace(/\|/g, "\\p").replace(/\r/g, "").replace(/\n/g, "\\n");
+    }
+
+    function unesc(s) {
+      let out = "";
+      for (let i = 0; i < s.length; i++) {
+        if (s[i] === "\\" && i + 1 < s.length) {
+          const n = s[i + 1];
+          out += n === "p" ? "|" : n === "n" ? "\n" : n;
+          i++;
+        } else {
+          out += s[i];
+        }
+      }
+      return out;
+    }
+
+    async function encodePayload(payload) {
+      const lines = [
+        `v1|${esc(payload.title)}|${esc(payload.sender)}|${Math.max(0, Math.round(payload.budget || 0))}|${esc(payload.note)}`
+      ];
+      for (const it of payload.items) {
+        lines.push(`${esc(it.name)}|${it.qty}|${Math.max(0, Math.round(it.price || 0))}|UNKNOWN`);
+      }
+      const rawBytes = new TextEncoder().encode(lines.join("\n"));
+      if (typeof CompressionStream !== "undefined") {
+        try {
+          const cs = new CompressionStream("deflate-raw");
+          const writer = cs.writable.getWriter();
+          writer.write(rawBytes);
+          writer.close();
+          const buf = await new Response(cs.readable).arrayBuffer();
+          return "z" + toBase64Url(new Uint8Array(buf));
+        } catch (_) {}
+      }
+      return "u" + toBase64Url(rawBytes);
+    }
+
+    async function decodeToken(token) {
+      if (!token || token.length < 10) return null;
+      const prefix = token[0];
+      const bytes = fromBase64Url(token.slice(1));
+      let wireText = "";
+      if (prefix === "u") {
+        wireText = new TextDecoder().decode(bytes);
+      } else if (prefix === "z" && typeof DecompressionStream !== "undefined") {
+        const ds = new DecompressionStream("deflate-raw");
+        const writer = ds.writable.getWriter();
+        writer.write(bytes);
+        writer.close();
+        const buf = await new Response(ds.readable).arrayBuffer();
+        wireText = new TextDecoder().decode(buf);
+      } else {
+        return null;
+      }
+      const lines = wireText.split("\n").filter(Boolean);
+      if (lines.length < 2) return null;
+      const hdr = lines[0].split("|");
+      if (hdr.length < 5 || hdr[0] !== "v1") return null;
+      const items = lines.slice(1).map((line) => {
+        const p = line.split("|");
+        return { name: unesc(p[0] || ""), qty: Number(p[1] || 1) || 1, price: Number(p[2] || 0) || 0 };
+      }).filter((x) => x.name);
+      if (!items.length) return null;
+      return {
+        title: unesc(hdr[1]),
+        sender: unesc(hdr[2]),
+        budget: Number(hdr[3] || 0) || 0,
+        note: unesc(hdr[4]),
+        items
+      };
+    }
+
+    function parseLine(raw) {
+      let line = raw.replace(/^\s*[-•*✅☑️☐\d.)]+\s*/, "").trim();
+      if (!line) return null;
+      let price = 0;
+      const pm = line.match(/(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:₽|руб\.?|р\.?(?![а-яa-z]))/i);
+      if (pm) {
+        price = parseFloat(pm[1].replace(",", ".")) || 0;
+        line = (line.slice(0, pm.index) + line.slice(pm.index + pm[0].length)).trim();
+      }
+      let qty = 1;
+      const qm = line.match(/(?:^|\s)(?:[xх×]\s*(\d+(?:[.,]\d+)?)|(\d+(?:[.,]\d+)?)\s*(?:шт|pcs))(?=$|\s)/i);
+      if (qm) {
+        qty = parseFloat((qm[1] || qm[2]).replace(",", ".")) || 1;
+        line = (line.slice(0, qm.index) + line.slice(qm.index + qm[0].length)).trim();
+      }
+      const name = line.replace(/^[\s\-—:.]+|[\s\-—:.]+$/g, "");
+      return name ? { name, qty, price } : null;
+    }
+
+    function buildMessage(payload, token) {
+      const base = location.href.split("?")[0].split("#")[0];
+      const url = base.startsWith("http") ? `${base}?m=${token}` : `t2mission://mission?m=${token}`;
+      const rows = payload.items.map((it, i) => {
+        const q = it.qty > 1 ? ` ×${it.qty}` : "";
+        const p = it.price > 0 ? ` (~${it.price} ₽)` : "";
+        return `${i + 1}. ${it.name}${q}${p}`;
+      }).join("\n");
+      return `🔴 КИБЕР-ДИРЕКТИВА // ${payload.title.toUpperCase()}\nОт: ${payload.sender}` +
+        (payload.note ? `\nЗаметка: ${payload.note}` : "") +
+        (payload.budget > 0 ? `\nЛимит бюджета: ${payload.budget} ₽` : "") +
+        `\n\n${rows}\n\nОткрыть миссию: ${url}\nКод быстрого импорта: T2MISSION:${token}`;
+    }
+
+    (async function init() {
+      const params = new URLSearchParams(location.search);
+      const token = params.get("m");
+      const receiverView = document.getElementById("receiverView");
+      const builderView = document.getElementById("builderView");
+
+      if (token) {
+        try {
+          const payload = await decodeToken(token);
+          if (payload) {
+            builderView.classList.add("hidden");
+            receiverView.classList.remove("hidden");
+            document.getElementById("rxTitle").textContent = payload.title.toUpperCase();
+            document.getElementById("rxMeta").textContent =
+              `ОТ: ${payload.sender}` + (payload.budget > 0 ? ` · ЛИМИТ ${payload.budget} ₽` : "");
+            document.getElementById("rxNote").textContent = payload.note ? `«${payload.note}»` : "";
+            const ul = document.getElementById("rxItems");
+            payload.items.forEach((it) => {
+              const li = document.createElement("li");
+              const q = it.qty > 1 ? ` ×${it.qty}` : "";
+              const p = it.price > 0 ? `~${it.price} ₽` : "—";
+              li.innerHTML = `<span>${it.name}${q}</span><span>${p}</span>`;
+              ul.appendChild(li);
+            });
+
+            const deepLink = `t2mission://mission?m=${token}`;
+            document.getElementById("openAppBtn").href = deepLink;
+
+            document.getElementById("downloadWithMissionBtn").onclick = async () => {
+              try { await navigator.clipboard.writeText(`T2MISSION:${token}`); } catch (_) {}
+              const ref = encodeURIComponent(`t2m=${token}`);
+              const targetUrl = RUSTORE_OR_APK_URL || `https://play.google.com/store/apps/details?id=${PLAY_STORE_ID}&referrer=${ref}`;
+              document.getElementById("rxStatus").textContent =
+                "Код миссии T2MISSION скопирован в буфер. После установки откройте приложение — оно автоматически предложит принять этот список.";
+              window.location.href = targetUrl;
+            };
+
+            document.getElementById("copyListBtn").onclick = async () => {
+              const txt = buildMessage(payload, token);
+              await navigator.clipboard.writeText(txt);
+              document.getElementById("rxStatus").textContent = "Список и код миссии скопированы.";
+            };
+
+            document.getElementById("switchToBuilderBtn").onclick = () => {
+              receiverView.classList.add("hidden");
+              builderView.classList.remove("hidden");
+            };
+          }
+        } catch (e) {
+          document.getElementById("builderStatus").textContent = "Не удалось прочитать ссылку миссии.";
+        }
+      }
+
+      let lastMessage = "";
+      async function buildCurrent() {
+        const items = document.getElementById("itemsInput").value
+          .split(/\n+/).map(parseLine).filter(Boolean);
+        if (!items.length) {
+          document.getElementById("builderStatus").textContent = "Добавьте хотя бы один товар.";
+          return null;
+        }
+        const payload = {
+          sender: document.getElementById("senderInput").value.trim() || "Жена",
+          title: document.getElementById("titleInput").value.trim() || "Миссия: Продукты",
+          budget: Number(document.getElementById("budgetInput").value || 0) || 0,
+          note: document.getElementById("noteInput").value.trim(),
+          items
+        };
+        const tok = await encodePayload(payload);
+        lastMessage = buildMessage(payload, tok);
+        const encMsg = encodeURIComponent(lastMessage);
+        const base = location.href.split("?")[0].split("#")[0];
+        const shareUrl = base.startsWith("http") ? `${base}?m=${tok}` : `t2mission://mission?m=${tok}`;
+        document.getElementById("tgShareLink").href = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encMsg}`;
+        document.getElementById("waShareLink").href = `https://wa.me/?text=${encMsg}`;
+        document.getElementById("shareRow").classList.remove("hidden");
+        document.getElementById("builderStatus").textContent = `Готово (${items.length} поз.). Ссылка: ${shareUrl}`;
+        return lastMessage;
+      }
+
+      document.getElementById("generateBtn").onclick = buildCurrent;
+      document.getElementById("copyBuilderMsgBtn").onclick = async () => {
+        const msg = lastMessage || (await buildCurrent());
+        if (msg) {
+          await navigator.clipboard.writeText(msg);
+          document.getElementById("builderStatus").textContent = "Сообщение со ссылкой и кодом миссии скопировано.";
+        }
+      };
+    })();
+  </script>
+</body>
+</html>

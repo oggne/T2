@@ -3,6 +3,7 @@ package com.retail.shelf.domain.manager
 import android.content.Context
 import com.retail.shelf.data.ai.GeminiManager
 import com.retail.shelf.data.speech.TtsManager
+import com.retail.shelf.domain.game.OfflineAssistantParser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -122,7 +123,14 @@ class ShoppingAssistantManager @Inject constructor(
                     ttsManager.speak(spokenText)
                     reset()
                 }.onFailure {
-                    ttsManager.speak("Ошибка связи.")
+                    val offlineReply = OfflineAssistantParser.parseCommand(command)
+                    if (offlineReply.addedItems.isNotEmpty()) {
+                        offlineReply.addedItems.forEach { TargetManager.addTarget(it) }
+                        soundManager.playSound(SoundManager.SoundType.UI_CLICK)
+                        ttsManager.speak("Офлайн: добавлено ${offlineReply.addedItems.size} поз.")
+                    } else {
+                        ttsManager.speak("Офлайн-режим: назовите товары для списка.")
+                    }
                     reset()
                 }
             }

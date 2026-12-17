@@ -1,13 +1,17 @@
 package com.retail.shelf.data.vision
 
 import android.content.Context
+import android.graphics.Rect
 import android.util.Log
+import com.retail.shelf.domain.manager.SettingsManager
 import com.retail.shelf.domain.model.DetectedObjectRaw
 import com.retail.shelf.domain.model.VisionMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Interpreter
 import org.tensorflow.lite.Tensor
+import org.tensorflow.lite.gpu.CompatibilityList
+import org.tensorflow.lite.gpu.GpuDelegate
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.MappedByteBuffer
@@ -17,7 +21,7 @@ import kotlin.math.roundToInt
 
 /**
  * On-device YOLO26 end-to-end TFLite inference.
- * Uses float32 exports (int8 onnx2tf exports are unstable on mobile).
+ * Uses GPU delegate (when supported) or CPU + XNNPACK and preallocated output buffers.
  */
 class Yolo26Detector(
     private val context: Context,
@@ -29,39 +33,101 @@ class Yolo26Detector(
     )
 
     private var interpreter: Interpreter? = null
+    private var gpuDelegate: GpuDelegate? = null
     private var loadedMode: VisionMode? = null
-    private val preprocessor = FramePreprocessor()
+    private var loadedUseGpu: Boolean? = null
+    private var loadedCpuThreads: Int = -1
+    private var cachedOutputs: MutableMap<Int, Any>? = null
+    private var fallbackFloatInput: Array<Array<Array<FloatArray>>>? = null
+
     private val segmentationDecoder = Yolo26SegmentationDecoder()
 
     val isReady: Boolean get() = interpreter != null
 
     @Synchronized
-    fun load(mode: VisionMode): Boolean {
-        if (loadedMode == mode && interpreter != null) return true
+    fun load(
+        mode: VisionMode,
+        useGpu: Boolean = true,
+        cpuThreads: Int = 4,
+    ): Boolean {
+        val safeThreads = cpuThreads.coerceIn(1, 4)
+        if (loadedMode == mode &&
+            loadedUseGpu == useGpu &&
+            loadedCpuThreads == safeThreads &&
+            interpreter != null
+        ) {
+            return true
+        }
         close()
         return try {
             val buffer = loadModelFile(mode.modelAssetPath)
-            interpreter = Interpreter(buffer, Interpreter.Options().apply { setNumThreads(4) })
+            val interp = createInterpreter(buffer, mode, useGpu, safeThreads)
+            interpreter = interp
             loadedMode = mode
+            loadedUseGpu = useGpu
+            loadedCpuThreads = safeThreads
+            cachedOutputs = allocateOutputs(interp)
             logTensorInfo(mode)
             true
         } catch (e: Exception) {
             Log.e(TAG, "Failed to load ${mode.modelAssetPath}", e)
+            close()
             false
         }
     }
 
+    private fun createInterpreter(
+        buffer: MappedByteBuffer,
+        mode: VisionMode,
+        useGpu: Boolean,
+        cpuThreads: Int,
+    ): Interpreter {
+        if (useGpu) {
+            val compat = runCatching { CompatibilityList() }.getOrNull()
+            if (compat != null && compat.isDelegateSupportedOnThisDevice) {
+                val delegateAttempt = runCatching {
+                    val delegate = GpuDelegate()
+                    val options = Interpreter.Options().apply {
+                        addDelegate(delegate)
+                        setNumThreads(cpuThreads)
+                    }
+                    val interp = Interpreter(buffer, options)
+                    gpuDelegate = delegate
+                    Log.i(TAG, "Loaded ${mode.modelAssetPath} with GPU delegate ($cpuThreads threads)")
+                    interp
+                }
+                if (delegateAttempt.isSuccess) {
+                    return delegateAttempt.getOrThrow()
+                } else {
+                    Log.w(TAG, "GPU delegate failed for ${mode.modelAssetPath}, falling back to XNNPACK", delegateAttempt.exceptionOrNull())
+                    runCatching { gpuDelegate?.close() }
+                    gpuDelegate = null
+                }
+            }
+        }
+
+        val cpuOptions = Interpreter.Options().apply {
+            setNumThreads(cpuThreads)
+            setUseXNNPACK(true)
+        }
+        Log.i(TAG, "Loaded ${mode.modelAssetPath} with CPU + XNNPACK ($cpuThreads threads, useGpu=$useGpu)")
+        return Interpreter(buffer, cpuOptions)
+    }
+
+    private var diagFrameCounter = 0
+
+    @Synchronized
     fun detect(
         prepared: FramePreprocessor.PreparedFrame,
         mode: VisionMode,
-        confidenceThreshold: Float = 0.25f,
+        confidenceThreshold: Float = 0.42f,
     ): DetectionResult {
         val interp = interpreter ?: return DetectionResult(emptyList(), 0L)
+        val outputs = cachedOutputs ?: allocateOutputs(interp).also { cachedOutputs = it }
         val start = System.currentTimeMillis()
 
         return try {
             val input = buildInput(interp, prepared)
-            val outputs = allocateOutputs(interp)
             interp.runForMultipleInputsOutputs(arrayOf(input), outputs)
 
             val objects = if (mode.supportsSegmentation && outputs.size >= 2) {
@@ -70,8 +136,13 @@ class Yolo26Detector(
                 parseDetectionOutput(interp, outputs.getValue(0), prepared, confidenceThreshold)
             }
 
-            Log.d(TAG, "${mode.name}: ${objects.size} objects in ${System.currentTimeMillis() - start}ms")
-            DetectionResult(objects, System.currentTimeMillis() - start)
+            val elapsed = System.currentTimeMillis() - start
+            diagFrameCounter++
+            if (diagFrameCounter % 30 == 1) {
+                Log.d(TAG, "${mode.name}: ${objects.size} objs in ${elapsed}ms")
+            }
+
+            DetectionResult(objects, elapsed)
         } catch (e: Exception) {
             Log.e(TAG, "Inference failed for ${mode.name}", e)
             DetectionResult(emptyList(), System.currentTimeMillis() - start)
@@ -80,9 +151,14 @@ class Yolo26Detector(
 
     @Synchronized
     fun close() {
-        interpreter?.close()
+        runCatching { interpreter?.close() }
         interpreter = null
+        runCatching { gpuDelegate?.close() }
+        gpuDelegate = null
+        cachedOutputs = null
         loadedMode = null
+        loadedUseGpu = null
+        loadedCpuThreads = -1
     }
 
     private fun logTensorInfo(mode: VisionMode) {
@@ -103,7 +179,9 @@ class Yolo26Detector(
                 if (shape.contentEquals(intArrayOf(1, INPUT_SIZE, INPUT_SIZE, 3))) {
                     prepared.buffer.duplicate().apply { rewind() }
                 } else {
-                    val input = Array(1) { Array(INPUT_SIZE) { Array(INPUT_SIZE) { FloatArray(3) } } }
+                    val input = fallbackFloatInput
+                        ?: Array(1) { Array(INPUT_SIZE) { Array(INPUT_SIZE) { FloatArray(3) } } }
+                            .also { fallbackFloatInput = it }
                     fillFloatInput(prepared.buffer, input)
                     input
                 }
@@ -118,7 +196,7 @@ class Yolo26Detector(
         }
     }
 
-    private fun allocateOutputs(interp: Interpreter): Map<Int, Any> {
+    private fun allocateOutputs(interp: Interpreter): MutableMap<Int, Any> {
         val map = mutableMapOf<Int, Any>()
         for (i in 0 until interp.outputTensorCount) {
             val tensor = interp.getOutputTensor(i)
@@ -156,22 +234,51 @@ class Yolo26Detector(
         val detTensor = interp.getOutputTensor(0)
         val protoTensor = interp.getOutputTensor(1)
         val batch = readOutputBatch(detTensor, outputs.getValue(0))
-        val proto = readProtoTensor(protoTensor, outputs.getValue(1))
-        val results = mutableListOf<DetectedObjectRaw>()
+        val protoArray = readProtoTensor(protoTensor, outputs.getValue(1))
+        val protoAccessor = Yolo26SegmentationDecoder.ArrayProtoAccessor(protoArray, protoTensor.shape())
+        val rawRows = ArrayList<Pair<FloatArray, Rect>>()
+        val candidates = ArrayList<RetailShelfFilter.RawBoxCandidate>()
 
         for (det in batch) {
             if (det.size < 6) continue
             val conf = det[4]
             if (conf < threshold) continue
             val classId = det[5].roundToInt().coerceAtLeast(0)
-            val rect = preprocessor.mapBoxToImage(det[0], det[1], det[2], det[3], prepared.meta)
+            val b = FramePreprocessor.mapBoxToBounds(det[0], det[1], det[2], det[3], prepared.meta)
+            val rect = Rect(b[0], b[1], b[2], b[3])
             if (rect.width() <= 0 || rect.height() <= 0) continue
+            val idx = rawRows.size
+            rawRows.add(det to rect)
+            candidates.add(
+                RetailShelfFilter.RawBoxCandidate(
+                    index = idx,
+                    classId = classId,
+                    left = rect.left,
+                    top = rect.top,
+                    right = rect.right,
+                    bottom = rect.bottom,
+                    confidence = conf,
+                ),
+            )
+        }
 
+        val keptIndices = RetailShelfFilter.filterAndDeduplicate(
+            candidates = candidates,
+            frameW = prepared.meta.srcWidth,
+            frameH = prepared.meta.srcHeight,
+            includePersons = SettingsManager.isOutfitScanEnabled,
+        )
+
+        val results = ArrayList<DetectedObjectRaw>(keptIndices.size)
+        for (idx in keptIndices) {
+            val (det, rect) = rawRows[idx]
+            val conf = det[4]
+            val classId = det[5].roundToInt().coerceAtLeast(0)
             val maskCoeffs = if (det.size > 6) det.copyOfRange(6, det.size) else floatArrayOf()
-            val mask = if (maskCoeffs.isNotEmpty()) {
-                segmentationDecoder.decodeMask(maskCoeffs, proto, rect, prepared.meta)
+            val decoded = if (maskCoeffs.isNotEmpty()) {
+                segmentationDecoder.decodeContour(maskCoeffs, protoAccessor, rect, prepared.meta)
             } else {
-                null
+                Yolo26SegmentationDecoder.DecodedMask(Yolo26SegmentationDecoder.fallbackChamferContour(rect))
             }
 
             results.add(
@@ -180,7 +287,9 @@ class Yolo26Detector(
                     labels = listOf(labelProvider.labelFor(classId)),
                     confidence = conf,
                     classIndex = classId,
-                    instanceMask = mask,
+                    instanceMask = decoded.maskBitmap,
+                    contourPoints = decoded.contourPoints,
+                    maskBox = rect,
                 ),
             )
         }
@@ -192,20 +301,50 @@ class Yolo26Detector(
         prepared: FramePreprocessor.PreparedFrame,
         threshold: Float,
     ): List<DetectedObjectRaw> {
-        val results = mutableListOf<DetectedObjectRaw>()
+        val rawRows = ArrayList<Pair<FloatArray, Rect>>()
+        val candidates = ArrayList<RetailShelfFilter.RawBoxCandidate>()
         for (det in batch) {
             if (det.size < 6) continue
             val conf = det[4]
             if (conf < threshold) continue
             val classId = det[5].roundToInt().coerceAtLeast(0)
-            val rect = preprocessor.mapBoxToImage(det[0], det[1], det[2], det[3], prepared.meta)
+            val b = FramePreprocessor.mapBoxToBounds(det[0], det[1], det[2], det[3], prepared.meta)
+            val rect = Rect(b[0], b[1], b[2], b[3])
             if (rect.width() <= 0 || rect.height() <= 0) continue
+            val idx = rawRows.size
+            rawRows.add(det to rect)
+            candidates.add(
+                RetailShelfFilter.RawBoxCandidate(
+                    index = idx,
+                    classId = classId,
+                    left = rect.left,
+                    top = rect.top,
+                    right = rect.right,
+                    bottom = rect.bottom,
+                    confidence = conf,
+                ),
+            )
+        }
+
+        val keptIndices = RetailShelfFilter.filterAndDeduplicate(
+            candidates = candidates,
+            frameW = prepared.meta.srcWidth,
+            frameH = prepared.meta.srcHeight,
+            includePersons = SettingsManager.isOutfitScanEnabled,
+        )
+
+        val results = ArrayList<DetectedObjectRaw>(keptIndices.size)
+        for (idx in keptIndices) {
+            val (det, rect) = rawRows[idx]
+            val conf = det[4]
+            val classId = det[5].roundToInt().coerceAtLeast(0)
             results.add(
                 DetectedObjectRaw(
                     boundingBox = rect,
                     labels = listOf(labelProvider.labelFor(classId)),
                     confidence = conf,
                     classIndex = classId,
+                    contourPoints = Yolo26SegmentationDecoder.fallbackChamferContour(rect),
                 ),
             )
         }
@@ -315,4 +454,8 @@ class Yolo26DetectorFactory @Inject constructor(
     private val labelProvider: LabelProvider,
 ) {
     fun create(): Yolo26Detector = Yolo26Detector(context, labelProvider)
+
+    fun createShelfDetector(): ShelfProductDetector = ShelfProductDetector(context)
+
+    fun createCyrillicRecognizer(): CyrillicLineRecognizer = CyrillicLineRecognizer(context)
 }

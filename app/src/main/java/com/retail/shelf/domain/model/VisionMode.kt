@@ -3,8 +3,8 @@ package com.retail.shelf.domain.model
 /**
  * Vision inference profile for on-device shelf scanning.
  *
- * - [LIGHT]: YOLO26n-int8 — fast detection, best for mid-range phones.
- * - [FULL]: YOLO26n-seg-int8 — detection + instance masks.
+ * - [LIGHT]: YOLO26n — fast detection, best for maximum FPS.
+ * - [FULL]: YOLO26n-seg — detection + silhouette contours & 3D scan mask.
  */
 enum class VisionMode {
     LIGHT,
@@ -13,7 +13,7 @@ enum class VisionMode {
     val displayName: String
         get() = when (this) {
             LIGHT -> "Лёгкий"
-            FULL -> "Полный"
+            FULL -> "3D Контур"
         }
 
     val modelAssetPath: String
@@ -24,8 +24,8 @@ enum class VisionMode {
 
     val throttleMs: Long
         get() = when (this) {
-            LIGHT -> 500L
-            FULL -> 800L
+            LIGHT -> 50L
+            FULL -> 80L
         }
 
     val supportsSegmentation: Boolean

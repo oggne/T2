@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Мне нужна твоя одежда // T2 AR Visor Beta</title>
+  <style>
+    :root {
+      --bg: #070506;
+      --card: #14080a;
+      --elev: #1f0d10;
+      --red: #ff2929;
+      --red-dim: #7c1818;
+      --text: #f7ecec;
+      --muted: #b08b8b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: radial-gradient(circle at top, #28070a 0%, var(--bg) 55%);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .panel {
+      width: 100%;
+      max-width: 600px;
+      background: var(--card);
+      border: 1px solid var(--red);
+      box-shadow: 0 0 32px rgba(255, 41, 41, 0.24);
+      padding: 22px;
+      clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+    }
+    .eyebrow { color: var(--red); font-size: 11px; letter-spacing: 1.8px; font-weight: 700; }
+    h1 { margin: 8px 0 10px; font-size: 22px; letter-spacing: 0.8px; }
+    p, li { font-size: 13px; color: var(--muted); line-height: 1.5; }
+    strong { color: var(--text); }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0; }
+    .btn {
+      flex: 1;
+      min-width: 200px;
+      border: 1px solid var(--red);
+      background: var(--elev);
+      color: var(--text);
+      padding: 12px 14px;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.8px;
+      text-align: center;
+      text-decoration: none;
+    }
+    .btn.primary { background: var(--red); color: #000; }
+    .box {
+      border-top: 1px solid var(--red-dim);
+      margin-top: 16px;
+      padding-top: 12px;
+    }
+    .footer {
+      margin-top: 18px;
+      border-top: 1px solid var(--red-dim);
+      padding-top: 12px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12px;
+    }
+    a.link { color: var(--red); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <div class="eyebrow">CYBERDYNE SYSTEMS // MODEL 101 BETA v2.0.0-beta.1</div>
+    <h1>«Мне нужна твоя одежда»</h1>
+    <p>AR-визор покупателя для смартфонов Android (<code>arm64-v8a</code>) и AR-очков <strong>INMO Air 3</strong>: сегментация товаров в реальном времени, офлайн-чтение русского текста и штрихкодов / DataMatrix «Честного ЗНАКа», списки покупок, контроль бюджета и AI-ассистент.</p>
+
+    <div class="row">
+      <a class="btn primary" href="https://github.com/oggne/T2/releases/latest">СКАЧАТЬ BETA APK (GITHUB)</a>
+      <a class="btn" href="./mission/">КОНСТРУКТОР МИССИЙ</a>
+    </div>
+
+    <div class="box">
+      <div class="eyebrow">УСТАНОВКА БЕТА-ВЕРСИИ</div>
+      <ol>
+        <li>Скачайте подписанный <code>app-release.apk</code> со страницы релизов GitHub.</li>
+        <li>Разрешите установку из браузера/файлового менеджера на Android 8.0+.</li>
+        <li>Для <strong>INMO Air 3</strong> переключите режим дисплея в Настройках визора на очки (#000000 прозрачный HUD).</li>
+      </ol>
+    </div>
+
+    <div class="footer">
+      <a class="link" href="./privacy/">Политика конфиденциальности</a>
+      <a class="link" href="https://github.com/oggne/T2">Репозиторий на GitHub</a>
+      <a class="link" href="mailto:oggne13@gmail.com">Поддержка: oggne13@gmail.com</a>
+    </div>
+  </main>
+</body>
+</html>
